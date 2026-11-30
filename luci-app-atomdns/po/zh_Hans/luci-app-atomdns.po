@@ -43,7 +43,7 @@ msgid "Invalid WebUI URL"
 msgstr "WebUI URL 无效"
 
 msgid "Invalid WebUI host"
-msgstr "WebUI 地址无效"
+msgstr "WebUI 主机名无效"
 
 msgid "Invalid WebUI port"
 msgstr "WebUI 端口无效"

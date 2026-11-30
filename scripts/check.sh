@@ -83,6 +83,18 @@ check_json \
 
 check_python scripts/bump.py
 
+# 翻译文件对上两类检查都是盲区：语法检查看不见 po/，而一份 msgid 打错、msgstr 空着
+# 或过期未更新的 po，在 LuCI 里只是静默回退英文，只有进 OpenWrt 编译才会炸。
+# check-po.py 把 po/ 与视图里真实传给 _() 的字符串逐条比对。
+if command -v python3 >/dev/null 2>&1; then
+	if ! python3 scripts/check-po.py; then
+		fail=1
+	fi
+else
+	echo "FAIL python3 not found (needed by scripts/check-po.py)" >&2
+	fail=1
+fi
+
 check_yaml .github/workflows/ci.yml .github/workflows/bump-atomdns.yml
 
 [ "$fail" -eq 0 ] || { echo "static checks failed" >&2; exit 1; }

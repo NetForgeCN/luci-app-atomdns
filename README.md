@@ -34,6 +34,8 @@ AtomDNS 是 [jasonxtt/atomdns](https://github.com/jasonxtt/atomdns)（Rust 重�
 └── luci-app-atomdns/                                  # 包目录（feed 扫描的单位）
     ├── Makefile                                       # 下载校验 + 打包 + luci.mk
     ├── htdocs/.../view/atomdns/status.js              # LuCI 视图
+    ├── po/zh_Hans/luci-app-atomdns.po                 # 简体中文翻译（luci.mk 编译为 .lmo）
+    ├── po/templates/luci-app-atomdns.pot              # 待翻译模板，由 scripts/check-po.py --update-pot 生成
     └── root/
         ├── etc/config/atomdns                         # UCI 配置（conffile）
         ├── etc/init.d/atomdns                         # procd 启动脚本
@@ -83,6 +85,44 @@ make -j$(nproc)
 4. 首次启动自动初始化 `/etc/atomdns`，含默认规则、缓存目录与 WebUI 资源。
 
 内置 WebUI 只提供明文 HTTP，LuCI 的「打开 WebUI」按钮固定以 `http://` 拼地址，不随 LuCI 自身的 HTTPS 切换。
+
+## 本地化
+
+界面中文来自 `po/zh_Hans/luci-app-atomdns.po`，由 `luci.mk` 在编译期用 `po2lmo` 编译成
+`/usr/lib/lua/luci/i18n/luci-app-atomdns.zh_Hans.lmo`。
+
+`po/` 目录按 LuCI 惯例由 `luci.mk` 另外生成一个独立包 `luci-i18n-atomdns-zh_Hans`
+（`PKGARCH:=all`，依赖本包）。它是 `HIDDEN` 包，menuconfig 里**不会单独列出**，选不选由语言本身决定：
+
+中文开关在 luci-base 的 Translations 菜单里
+（`LuCI → Modules → luci-base → Translations → Simplified Chinese (zh_Hans)`），对应 `CONFIG_LUCI_LANG_zh_Hans`。
+只要在那里选了中文，本包的中文包默认就是 `y`，随镜像一起装上，不需要再单独勾任何东西。
+这是 `luci.mk` 的 `DEFAULT:=LUCI_LANG_$(lang)||(ALL&&m)` 给的，用 OpenWrt 自带的 `conf` 实测：
+
+| `.config` 里 | `CONFIG_PACKAGE_luci-i18n-atomdns-zh_Hans` |
+|---|---|
+| `CONFIG_LUCI_LANG_zh_Hans=y` | `y`（进镜像） |
+| `CONFIG_LUCI_LANG_zh_Hans=m` | `y`（进镜像） |
+| 未选中文，但 `CONFIG_ALL=y`（全选用户态包） | `y` |
+| 都没选 | 不安装（界面保持英文） |
+| 选了中文但本包没选 | 不安装（`luci-app-atomdns` 依赖不满足） |
+
+编译前可以直接确认：
+
+```sh
+grep -E 'LUCI_LANG_zh_Hans|PACKAGE_luci-i18n-atomdns-zh_Hans' .config
+```
+
+翻译文件有两类容易漏的错，在运行时都不报错，只是静默回退英文，所以交给 CI 检查：
+
+```sh
+python3 scripts/check-po.py                  # 视图里的 _() 与 po/pot 逐条对账
+python3 scripts/check-po.py --update-pot     # 改了视图里的英文原文后，重新生成 .pot
+```
+
+它校验：`msgid` 与视图里的字面量完全一致（打错字符、少一条、多一条都算失败）、`msgstr` 非空、
+无重复 `msgid`、头部 `Language` 与目录名一致、`.pot` 与源码同步，以及视图中出现非字面量的
+`_()` 调用时直接报错（否则扫描会静默漏掉字符串）。
 
 ## 端口与 DNS 接管
 
@@ -137,7 +177,7 @@ x86_64 使用官方 `amd64-musl` 静态版（零依赖，适配 OpenWrt 的 musl
 - **URL 安全**：内置 WebUI 按钮只接受 1-65535 的纯数字端口并校验目标主机与当前页面一致，避免外部构造的 UCI 值造成开放重定向；窗口以 `noopener,noreferrer` 打开。
 - **自动升级**：`.github/workflows/bump-atomdns.yml` 每日（或手动触发）运行 `python3 scripts/bump.py --apply`，从 Makefile 的 `ATOMDNS_RELEASE_URL` 推导上游仓库，检查最新 release 的四个必需资产（amd64-musl / arm64 / armv7 二进制与 `config_rust.zip`），直接下载计算 SHA256 并与上游更新清单交叉校验，然后更新 `PKG_VERSION`、全部 HASH 与 README 版本说明并提交到 main。无新版本时输出 `no update`，不产生提交。
 - **本地 dry-run**：`python3 scripts/bump.py` 默认不写文件，只打印检测结果；确认无误后再用 `python3 scripts/bump.py --apply` 实际更新。网络失败或校验不通过时脚本以非零码退出并说明原因，绝不留下半更新状态。
-- **CI**：`.github/workflows/ci.yml` 在 push / PR 时运行 `sh scripts/check.sh`，校验 shell/Python/JS/JSON/YAML 语法；action 以 commit SHA 固定并仅申请 `contents: read`。
+- **CI**：`.github/workflows/ci.yml` 在 push / PR 时运行 `sh scripts/check.sh`，校验 shell/Python/JS/JSON/YAML 语法，并用 `scripts/check-po.py` 把 `po/` 与视图里的 `_()` 逐条对账（`msgid` 打错、`msgstr` 为空、`.pot` 过期都会失败）；action 以 commit SHA 固定并仅申请 `contents: read`。
 
 ## 许可证
 
