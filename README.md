@@ -89,9 +89,9 @@ make -j$(nproc)
 ## 本地化
 
 界面中文来自 `po/zh_Hans/luci-app-atomdns.po`，由 `luci.mk` 在编译期用 `po2lmo` 编译成
-`/usr/lib/lua/luci/i18n/luci-app-atomdns.zh_Hans.lmo`。
+`/usr/lib/lua/luci/i18n/atomdns.zh-cn.lmo`。
 
-`po/` 目录按 LuCI 惯例由 `luci.mk` 另外生成一个独立包 `luci-i18n-atomdns-zh_Hans`
+`po/` 目录按 LuCI 惯例由 `luci.mk` 另外生成一个独立包 `luci-i18n-atomdns-zh-cn`
 （`PKGARCH:=all`，依赖本包）。它是 `HIDDEN` 包，menuconfig 里**不会单独列出**，选不选由语言本身决定：
 
 中文开关在 luci-base 的 Translations 菜单里
@@ -99,7 +99,7 @@ make -j$(nproc)
 只要在那里选了中文，本包的中文包默认就是 `y`，随镜像一起装上，不需要再单独勾任何东西。
 这是 `luci.mk` 的 `DEFAULT:=LUCI_LANG_$(lang)||(ALL&&m)` 给的，用 OpenWrt 自带的 `conf` 实测：
 
-| `.config` 里 | `CONFIG_PACKAGE_luci-i18n-atomdns-zh_Hans` |
+| `.config` 里 | `CONFIG_PACKAGE_luci-i18n-atomdns-zh-cn` |
 |---|---|
 | `CONFIG_LUCI_LANG_zh_Hans=y` | `y`（进镜像） |
 | `CONFIG_LUCI_LANG_zh_Hans=m` | `y`（进镜像） |
@@ -107,10 +107,18 @@ make -j$(nproc)
 | 都没选 | 不安装（界面保持英文） |
 | 选了中文但本包没选 | 不安装（`luci-app-atomdns` 依赖不满足） |
 
+**注意语言名与包名后缀不是同一个字符串**，这是最容易看错的地方：`zh_Hans` 是语言开关名
+（`LUCI_LANG_zh_Hans`）和 `po/` 的目录名，而包名与 lmo 文件名用的是 `luci.mk` 里的 LC 别名
+`LUCI_LC_ALIAS.zh_Hans=zh-cn`（同族的还有 `zh_Hant=zh-tw`、`pt_BR=pt-br`）。所以：
+
+- 包名是 `luci-i18n-atomdns-zh-cn`，不是 `-zh_Hans`
+- 装出来的文件是 `atomdns.zh-cn.lmo`，不是 `atomdns.zh_Hans.lmo`
+- 已有的中文包也一样（`luci-i18n-statistics-zh-cn` → `statistics.zh-cn.lmo`）
+
 编译前可以直接确认：
 
 ```sh
-grep -E 'LUCI_LANG_zh_Hans|PACKAGE_luci-i18n-atomdns-zh_Hans' .config
+grep -E 'LUCI_LANG_zh_Hans|PACKAGE_luci-i18n-atomdns-zh-cn' .config
 ```
 
 翻译文件有两类容易漏的错，在运行时都不报错，只是静默回退英文，所以交给 CI 检查：
