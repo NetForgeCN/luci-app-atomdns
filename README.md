@@ -77,6 +77,34 @@ make -j$(nproc)
 
 产物在 `bin/packages/<arch>/` 的 luci 子目录下，用 `opkg install` 安装单个 ipk 即可。
 
+## 发布包（x86_64）
+
+不用 OpenWrt buildroot 也能打出一个可安装的独立包——`scripts/build-atomdns-package.sh` 从上游 release 下载官方 `amd64-musl` 静态二进制与配置包，按 Makefile 里的 SHA256 校验后组装。产物的版本、release、哈希、维护者与许可证全部从 `luci-app-atomdns/Makefile` 读取，和 buildroot 编译保持一致；时间戳固定，同样的输入得到逐字节相同的包。
+
+```sh
+sh scripts/build-atomdns-package.sh                 # 默认读 Makefile 的 PKG_VERSION，输出到 dist/
+sh scripts/build-atomdns-package.sh v0.8.1 out/     # 指定版本与输出目录
+sh scripts/release-check.sh "" dist/                # 发版前结构与校验和自检
+```
+
+每个版本产出四个文件（版本号随 Makefile）：
+
+| 文件 | 说明 |
+|---|---|
+| `luci-app-atomdns_<ver>-r<rel>_x86_64.ipk` / `.apk` | 主包：官方二进制 + 配置包 + LuCI 控制面板（架构 `x86_64`） |
+| `luci-i18n-atomdns-zh-cn_<ver>-r<rel>_all.ipk` / `.apk` | 简体中文语言包（noarch） |
+| `sha256sums.txt` | 上述四个包的校验和 |
+
+ci 只跑静态检查；发版由 `.github/workflows/release.yml` 负责：推送 `v*` tag，或在 Actions 手动触发并填入与 Makefile 一致的版本，即构建并发布 GitHub Release（含四个包与校验和）。普通 push 不会发版。发布前会强制校验版本号与 Makefile 一致、包结构与校验和正确，tag 已存在时拒绝重复发布（手动重跑除外，用于修正资产）。
+
+下载后先核验再安装：
+
+```sh
+sha256sum -c sha256sums.txt
+opkg install luci-app-atomdns_<ver>-r<rel>_x86_64.ipk
+# apk 系统：apk add --allow-untrusted luci-app-atomdns_<ver>-r<rel>_x86_64.apk
+```
+
 ## 使用
 
 1. 进入 **LuCI → 服务 → AtomDNS**，勾选「启用」。

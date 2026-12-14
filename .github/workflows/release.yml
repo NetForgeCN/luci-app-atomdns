@@ -1,0 +1,137 @@
+name: Release
+
+# Build the standalone x86_64 ipk/apk packages from this repo's source and the
+# pinned official AtomDNS binary, then publish them as a GitHub Release. Kept
+# independent of buddycompile: every byte here is reproducible from the tagged
+# tree (SOURCE_DATE_EPOCH is pinned by the build script) and the binary/config
+# assets are SHA256-verified against the root Makefile pins that bump.py keeps
+# in sync with the upstream release.
+#
+# Publishing is opt-in: push a v* tag, or run this workflow manually with a
+# version. Ordinary pushes to main never publish.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (vX.Y.Z); must match the root Makefile'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish x86_64 packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Resolve and validate version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            version="$INPUT_VERSION"
+          else
+            version="$REF_NAME"
+          fi
+          case "$version" in
+            v*) ;;
+            *) version="v$version" ;;
+          esac
+          expected="$(sed -n 's/^PKG_VERSION:=//p' luci-app-atomdns/Makefile | head -n 1)"
+          if [ "${version#v}" != "$expected" ]; then
+            echo "version $version does not match PKG_VERSION $expected in Makefile" >&2
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Run static checks
+        run: sh scripts/check.sh
+
+      - name: Build x86_64 packages
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: sh scripts/build-atomdns-package.sh "$VERSION" dist
+
+      - name: Verify release artifacts
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: sh scripts/release-check.sh "$VERSION" dist
+
+      - name: Reject an existing tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != push ]; then
+            echo "manual run: existing tag will be updated"
+            exit 0
+          fi
+          gh api --paginate "repos/$GH_REPO/tags?per_page=100" --jq '.[].name' > tags.txt
+          if grep -Fxq "$VERSION" tags.txt; then
+            echo "tag $VERSION already exists; a published version is immutable" >&2
+            exit 1
+          fi
+          echo "tag $VERSION is available"
+
+      - name: Generate release notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          {
+            echo "luci-app-atomdns ${VERSION} — standalone x86_64 packages."
+            echo
+            echo "Built from this tagged tree with the official AtomDNS amd64-musl binary and config bundle, both SHA256-verified against the pins in \`luci-app-atomdns/Makefile\`. Contents match the OpenWrt buildroot build of the same source."
+            echo
+            echo "Packages:"
+            echo
+            echo "- \`luci-app-atomdns_${VERSION#v}-r1_x86_64.ipk\` / \`.apk\` — main package (binary + config + LuCI control)"
+            echo "- \`luci-i18n-atomdns-zh-cn_${VERSION#v}-r1_all.ipk\` / \`.apk\` — Simplified Chinese translation"
+            echo
+            echo "Install with \`opkg install <file>.ipk\` (or \`apk add --allow-untrusted <file>.apk\` on apk-based systems)."
+            echo
+            echo "Verify before installing:"
+            echo
+            echo '```'
+            echo "sha256sum -c sha256sums.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ steps.version.outputs.value }}
+          name: luci-app-atomdns ${{ steps.version.outputs.value }}
+          files: |
+            dist/*.ipk
+            dist/*.apk
+            dist/sha256sums.txt
+          notes_file: ${{ runner.temp }}/notes.md

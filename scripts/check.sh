@@ -71,11 +71,18 @@ check_python() {
 
 check_sh \
 	scripts/check.sh \
+	scripts/build-atomdns-package.sh \
+	scripts/release-check.sh \
 	"$P/root/etc/init.d/atomdns" \
 	"$P/root/etc/uci-defaults/99-atomdns" \
 	"$P/root/usr/libexec/rpcd/atomdns"
 
-check_js "$P/htdocs/luci-static/resources/view/atomdns/status.js"
+check_js \
+	"$P/htdocs/luci-static/resources/view/atomdns/status.js" \
+	scripts/po2lmo.mjs \
+	scripts/strip-tar-eof.mjs \
+	scripts/write-apk-data-tar.mjs \
+	scripts/write-ar-archive.mjs
 
 check_json \
 	"$P/root/usr/share/luci/menu.d/luci-app-atomdns.json" \
@@ -95,7 +102,7 @@ else
 	fail=1
 fi
 
-check_yaml .github/workflows/ci.yml .github/workflows/bump-atomdns.yml
+check_yaml .github/workflows/ci.yml .github/workflows/bump-atomdns.yml .github/workflows/release.yml
 
 [ "$fail" -eq 0 ] || { echo "static checks failed" >&2; exit 1; }
 echo "all static checks passed"
