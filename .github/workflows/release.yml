@@ -136,4 +136,4 @@ jobs:
             dist/*.ipk
             dist/*.apk
             dist/sha256sums.txt
-          notes_file: ${{ runner.temp }}/notes.md
+          body_path: ${{ runner.temp }}/notes.md
