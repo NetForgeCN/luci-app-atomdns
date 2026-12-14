@@ -81,7 +81,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.value }}
         run: sh scripts/release-check.sh "$VERSION" dist
 
-      - name: Reject an existing tag
+      - name: Reject an existing release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,15 +90,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" != push ]; then
-            echo "manual run: existing tag will be updated"
+            echo "manual run: existing release will be updated"
             exit 0
           fi
-          gh api --paginate "repos/$GH_REPO/tags?per_page=100" --jq '.[].name' > tags.txt
-          if grep -Fxq "$VERSION" tags.txt; then
-            echo "tag $VERSION already exists; a published version is immutable" >&2
+          # A tag push always carries the tag itself, so listing tags would
+          # reject every release. Immutability applies to the published
+          # Release, not to the tag that triggered this run.
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "release $VERSION already exists; a published version is immutable" >&2
             exit 1
           fi
-          echo "tag $VERSION is available"
+          echo "release $VERSION does not exist yet; safe to publish"
 
       - name: Generate release notes
         shell: bash
