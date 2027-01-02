@@ -207,9 +207,9 @@ x86_64 使用官方 `amd64-musl` 静态版（零依赖，适配 OpenWrt 的 musl
 
 - **端口**：9099 是 WebUI 默认端口，一般不与 OpenWrt 组件冲突；被占用时可在 UCI 中修改。
 - **日志**：默认写到 `/tmp/atomdns.log`（内存文件系统）避免占用 flash；需长期留存可改到 `/etc/atomdns/atomdns.log`。
-- **首次初始化**：配置目录缺少 `config_custom.yaml` 时只补齐缺失文件，已存在的文件（含用户修改过的规则）绝不覆盖，避免升级丢数据。UCI 中的端口与路径在使用前会做范围/路径校验，写入 `config_custom.yaml` 采用同目录临时文件 + 原子替换，失败时保留原文件。
+- **首次初始化**：配置目录缺少 `config_custom.yaml` 时只补齐缺失文件，已存在的文件（含用户修改过的规则）绝不覆盖，避免升级丢数据。UCI 中的端口与路径在使用前会做范围/路径校验，写入 `config_custom.yaml` 采用同目录临时文件 + 原子替换，失败时保留原文件；替换后还会逐条核对端口与日志行是否全部变为期望值，若上游或用户改动了引号/空格导致替换失效，则记录日志并拒绝启动（fail-closed），不会静默沿用旧端口。
 - **脚本执行位**：打包钩子会统一设置 init.d、uci-defaults 与 rpcd 插件的可执行位，`uci-defaults` 另有一道开机兜底，保证 rpcd 只加载带 owner 可执行位插件的要求得到满足。
-- **权限分离**：只读会话只能查询 UCI 与 `atomdns status`；`atomdns restart` 需要写权限。rpcd 插件对所有 UCI/版本字符串做 JSON 转义，重启失败会返回 `result: error` 而不是误报成功。
+- **权限分离**：只读会话只能查询 UCI 与 `atomdns status`；`atomdns restart` 需要写权限。rpcd 插件对所有 UCI/版本字符串做 JSON 转义，重启失败会返回 `result: error` 而不是误报成功。AtomDNS 主进程本身以 root 运行：它需要写 `/etc/atomdns` 下的缓存/订阅/WebUI 配置与日志，并可能接管 53 端口；OpenWrt 的 capabilities 降权依赖 `procd-ujail` 与 `/etc/capabilities/atomdns.json` 及数据目录属主配合，故未强制启用，以免造成服务或 WebUI 功能失效。
 - **URL 安全**：内置 WebUI 按钮只接受 1-65535 的纯数字端口并校验目标主机与当前页面一致，避免外部构造的 UCI 值造成开放重定向；窗口以 `noopener,noreferrer` 打开。
 - **自动升级**：`.github/workflows/bump-atomdns.yml` 每日（或手动触发）运行 `python3 scripts/bump.py --apply`，从 Makefile 的 `ATOMDNS_RELEASE_URL` 推导上游仓库，检查最新 release 的四个必需资产（amd64-musl / arm64 / armv7 二进制与 `config_rust.zip`），直接下载计算 SHA256 并与上游更新清单交叉校验，然后更新 `PKG_VERSION`、全部 HASH 与 README 版本说明并提交到 main。无新版本时输出 `no update`，不产生提交。
 - **本地 dry-run**：`python3 scripts/bump.py` 默认不写文件，只打印检测结果；确认无误后再用 `python3 scripts/bump.py --apply` 实际更新。网络失败或校验不通过时脚本以非零码退出并说明原因，绝不留下半更新状态。

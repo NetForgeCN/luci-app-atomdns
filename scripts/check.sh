@@ -90,6 +90,10 @@ check_json \
 
 check_python scripts/bump.py
 
+if ! sh scripts/test-initd-ports.sh; then
+	fail=1
+fi
+
 # 翻译文件对上两类检查都是盲区：语法检查看不见 po/，而一份 msgid 打错、msgstr 空着
 # 或过期未更新的 po，在 LuCI 里只是静默回退英文，只有进 OpenWrt 编译才会炸。
 # check-po.py 把 po/ 与视图里真实传给 _() 的字符串逐条比对。
